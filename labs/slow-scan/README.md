@@ -2,7 +2,8 @@
 
 Labtainers lab for CENG 519: detecting low-and-slow TCP port scans with a
 long-window, failure-rate detector, compared against a classic 60 s threshold
-detector.
+detector. An evasion variant of the scan gets past both of them, and a third
+detector without a window (TRW) catches it.
 
 ## Topology
 
@@ -43,6 +44,7 @@ Inside the victim: `sudo systemctl status httpserver testsvc1 testsvc2 --no-page
 | `slowscan-monitor` | `monitor.py --iface eth0 --victim 172.20.0.30` (scapy, tcpdump fallback) | `/var/log/slowscan/conn.log`: one line per connection attempt, `result=OK/FAIL/TIMEOUT` |
 | `slowscan-baseline` | 60-second window and the student's distinct-port threshold | `/var/log/slowscan/baseline.log` |
 | `slowscan-proposed` | 600-second window, the same threshold, and a 70% failure-rate condition | `/var/log/slowscan/proposed.log` |
+| `slowscan-trw` | No window: a score per source, moved by the result of its first connection to each port | `/var/log/slowscan/trw.log` |
 
 ```text
 2026-11-20T10:15:03 src=172.20.0.10 sport=40312 dst=172.20.0.30 dport=22 result=OK
@@ -51,8 +53,17 @@ Inside the victim: `sudo systemctl status httpserver testsvc1 testsvc2 --no-page
 ```
 
 Watch them live in the victim: `sudo tail -f /var/log/slowscan/*.log`.
-Replay a recorded log (both modes see identical input):
-`python3 victim/_system/usr/bin/detector.py --mode proposed --replay tests/fixtures/slow_scan_10s.log`.
+Replay a recorded log (every detector sees identical input):
+`python3 victim/_system/usr/bin/detector.py --mode proposed --replay tests/fixtures/slow_scan_10s.log`
+or `python3 victim/_system/usr/bin/trw_detector.py --replay tests/fixtures/slow_scan_60s.log`.
+
+`trw_detector.py` is a Threshold Random Walk (Jung et al., IEEE S&P 2004): a
+failed connection raises the source's score and a successful one lowers it by the
+same amount. It alerts as soon as the closed ports outnumber the open ones by
+four, however long that takes. Each port counts once, so a client that retries a
+stopped service is not reported, but one that meets four stopped services in a
+row is. [tests/evaluation/comparison.md](tests/evaluation/comparison.md) compares
+the detectors on recorded and simulated runs.
 
 ## Attack
 
@@ -75,12 +86,13 @@ open ports: 22, 80
 
 Reference presets, run on the attacker as `python3 scan.py 172.20.0.30 ...`:
 
-| Preset | Options | Takes | Baseline | Proposed |
-|---|---|---|---|---|
-| Fast, finds the personal ports | `--ports 1-9999 --delay 0.005` | 1 min | alert | alert |
-| Slow | `--ports 20-40,75-83 --delay 10` | 5 min | silent | alert |
-| Evasion | `--ports 20-40,75-83 --delay 10 --evade 80` | 10 min | silent | silent |
-| Too slow | `--ports 20-34 --delay 70` | 16 min | silent | silent |
+| Preset | Options | Takes | Baseline | Proposed | TRW |
+|---|---|---|---|---|---|
+| Fast, finds the personal ports | `--ports 1-9999 --delay 0.005` | 1 min | alert | alert | alert |
+| Slow | `--ports 20-40,75-83 --delay 10` | 5 min | silent | alert | alert |
+| Evasion | `--ports 20-40,75-83 --delay 10 --evade 80` | 10 min | silent | silent | alert after 2 min |
+| Rotating evasion | `--ports 20-40,75-83 --delay 10 --evade 80,7001-7016` | 10 min | silent | silent | alert after 7.5 min |
+| Too slow | `--ports 20-34 --delay 70` | 16 min | silent | silent | alert after 6 min |
 
 - **Delay:** measured from the start of one probe to the start of the next.
   `--jitter 0.3` varies it by up to 30% and `--random-order` shuffles the ports.
@@ -88,6 +100,10 @@ Reference presets, run on the attacker as `python3 scan.py 172.20.0.30 ...`:
 - **Evasion:** `--evade` makes a connection to a known-open port before every
   probe. About half of the attempts then succeed, so the failure rate stays
   below the proposed detector's 70%. Those lines end in `cover`.
+- **Rotating evasion:** several `--evade` ports take turns. For the TRW detector,
+  each of them makes up for one closed port, which delays its alert. A scan that
+  ends before that gets past all three detectors, for example
+  `--ports 20-36 --delay 10 --evade 80,7001-7016`.
 - **Too slow:** the proposed detector misses a scan whose delay is at least
   600 s / (threshold - 1). That is 67 s for a threshold of 10 and 46 s for 14,
   so 70 s works for every student.
@@ -122,9 +138,11 @@ The victim's firewall responder is off at boot. Use `sudo slowscan-defense on`
 to make future proposed-detector alerts trigger a ten-minute TCP block. It
 writes `BLOCK` and `UNBLOCK` entries to `/var/log/slowscan/response.log`. The
 victim and gateway are protected. `sudo slowscan-defense off` clears the
-responder's blocks. `sudo slowscan-reset` clears those blocks and both
-detectors' current windows, writes `RESET` markers, and restores the previous
-defense setting.
+responder's blocks. `sudo slowscan-reset` clears those blocks and the state of all
+three detectors, writes `RESET` markers, and restores the previous defense
+setting. It takes about five seconds, because the monitor needs up to 3.5 seconds
+to log an attempt that a block left unanswered. The responder does not act on TRW
+alerts.
 
 ## Parameterization and assessment
 
@@ -136,7 +154,7 @@ cluster still uses TCP ports 7001–7016. In an instructor test instance, use
 The runtime checker reads the assigned settings from the running containers.
 
 Run `stoplab slow-scan` to collect a session. Labtainers calls the victim's
-`prestop` hook and packs the eight assessment results and their raw logs into
+`prestop` hook and packs the nine assessment results and their raw logs into
 the `.lab` archive under `~/labtainer_xfer/slow-scan/`. Run `gradelab slow-scan`
 from the instructor tools to grade an archive in that directory. Inside the
 victim, `~/.local/bin/prestop` prints the current evidence summary without
@@ -148,6 +166,12 @@ than two minutes of inactivity begins a new episode. A fresh baseline
 heartbeat is required to credit a missed slow episode. Defense credit needs
 connection attempts after a block and evidence of successful client traffic
 during the block.
+
+The evasion objective needs a scan that reaches the student's port threshold with
+less than 70% failures, at any speed. The proposed detector must have been running
+(a heartbeat during the scan) without an alert on the attacker, neither during the
+scan nor in the 10 minutes before it, when its cooldown would keep it quiet
+anyway. The TRW detector must have reported the attacker during the scan.
 
 ## Build and run (Linux host with Labtainers)
 
@@ -167,15 +191,16 @@ rebuild slow-scan          # add -f after deleting/renaming files
 | `tests/test_monitor.py` | anywhere with Python 3 (+ scapy for the end-to-end test) | SYN/SYN-ACK/RST/timeout logic, retransmissions, tcpdump parsing; pcap -> `monitor.py` -> `detector.py` |
 | `tests/test_scan.py` | anywhere with Python 3 | open/closed/filtered results, delay and jitter bounds, seeds, refused targets, output lines; evasion and too-slow scans against `detector.py` |
 | `tests/test_detector.py` | anywhere with Python 3 | plan 7.4 scenarios in both modes, window/ratio/cooldown edges, out-of-order lines, `--replay`, `--follow` as a real process |
+| `tests/test_trw_detector.py` | anywhere with Python 3 | when the TRW score reaches its limits, cooldown, an hour of client traffic, evasion and too-slow scans, known weak spots, the command line of `slowscan-trw.service` as a real process |
 | `tests/scenarios.py` | anywhere with Python 3 | generates `tests/fixtures/*.log` (fast scan, slow scans at 10/30/50/60 s, health check, web, outage, mixed) |
-| `tests/runtime_check.sh` | Labtainers host, lab running | images, containers, IPs, packages, users, services, ports, RST on closed ports, `scan.py`, monitor/detector units, conn.log lines, fast-scan alerts (`--slow`: runs `slowscan-reset`, then a slow scan from the attacker over threshold + 2 ports; baseline silent, proposed alerts) |
-| `tests/solve.sh` | Labtainers host, lab running | reference solution: a complete student session (fast scan, slow scan, slow scan with the defense on), then `stoplab` and `gradelab`; fails unless every objective passes |
+| `tests/runtime_check.sh` | Labtainers host, lab running | images, containers, IPs, packages, users, services, ports, RST on closed ports, `scan.py`, monitor/detector units, conn.log lines, fast-scan alerts (`--slow`: runs `slowscan-reset`, then a slow scan from the attacker over threshold + 2 ports; baseline silent, proposed and TRW alert) |
+| `tests/solve.sh` | Labtainers host, lab running | reference solution: a complete student session (fast scan, slow scan, slow scan with the defense on, evasion scan), then `stoplab` and `gradelab`; fails unless every objective passes |
 
 ```bash
 python3 labs/slow-scan/tests/check_lab.py
 python3 -m unittest discover -s labs/slow-scan/tests -v
 bash labs/slow-scan/tests/runtime_check.sh          # --rebuild to build first, --slow for the 2.5 min slow scan
-bash labs/slow-scan/tests/solve.sh                  # about 7 min; use a fresh lab: rebuild slow-scan -f
+bash labs/slow-scan/tests/solve.sh                  # about 10 min; use a fresh lab: rebuild slow-scan -f
 ```
 
 `tests/` lives outside the container directories, so it never ends up in an image.
