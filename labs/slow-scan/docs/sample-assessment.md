@@ -1,6 +1,6 @@
 # Sample assessment output
 
-`gradelab slow-scan` report for two real lab sessions, run on 19 December 2026.
+`gradelab slow-scan` report for two real lab sessions, run on 20 December 2026.
 Each student started from a newly built lab (`rebuild slow-scan -f -p`). All
 traffic, alerts and firewall blocks were live.
 
@@ -14,15 +14,18 @@ traffic, alerts and firewall blocks were live.
 | Client used HTTP successfully and stayed unflagged | Pass | Pass |
 | Connection attempts went unanswered after the responder blocked their source | Pass | |
 | Legitimate client traffic succeeded during the block | Pass | |
-| **Total** | **8/8** | **3/8** |
+| Evasion scan got past the proposed detector, and the TRW detector reported it | Pass | |
+| **Total** | **9/9** | **3/9** |
 
 A **Pass** is a `Y` in the grader report. A blank cell means the evidence did
 not satisfy the objective.
 
-- **Full session:** a fast scan, a slow scan, and a slow scan with the defense
-  on.
-- **Fast scan only:** a control. The grader gives no credit for the slow-scan
-  and defense steps that this student skipped.
+- **Full session:** the steps of `tests/solve.sh`: a fast scan, a slow scan of
+  ports 20-36 with 10 s between probes, the same slow scan with the defense on,
+  and an evasion scan of the same ports with 5 s between connections and the
+  cover ports 80, 7001 and 7002.
+- **Fast scan only:** a control. The grader gives no credit for the slow-scan,
+  defense and evasion steps that this student skipped.
 
 | Student | Inventory port | Backup port | Detector threshold |
 |---|---:|---:|---:|
@@ -31,15 +34,24 @@ not satisfy the objective.
 
 ## Evidence in the full session
 
-Shortened lines from the victim's logs (`src=172.20.0.10` is the attacker):
+| Measurement | Value |
+|---|---|
+| Proposed alert delay in the slow scan | 130 s, the expected (14 - 1) x 10 s |
+| TRW alert delay in both slow scans | 50 s, at the sixth distinct port |
+| Time from the proposed alert to the block | same second |
+| Probes of the defended scan unanswered after the block | 3 of 17 |
+| Client connections during the block that succeeded | 12 of 12 |
+| Evasion scan: distinct ports, failed attempts | 20, 16 of 34 |
+| Evasion scan: TRW alert delay, closed ports until the alert | 85 s, 8 |
+
+In the evasion scan, less than half of the attempts failed, so the proposed
+detector stayed silent. The cover ports repeat, so the baseline stayed silent
+too. The TRW detector reported the attacker at its eighth closed port: four
+more than its four successful first connections, to the three cover ports and
+to port 22. Its alert, from the victim's `trw.log`:
 
 ```text
-20:40:01 ALERT mode=baseline src=172.20.0.10 ports=14 attempts=14 fail=1.00 delay=0      fast scan
-20:43:17 ALERT mode=proposed src=172.20.0.10 ports=14 attempts=14 fail=0.93 delay=130    slow scan, no baseline alert
-20:45:59 ALERT mode=proposed src=172.20.0.10 ports=14 attempts=14 fail=0.93 delay=130    slow scan, defense on
-20:46:00 BLOCK src=172.20.0.10                                                           last 3 of 17 probes unanswered
+2026-12-20T16:42:06 ALERT mode=trw src=172.20.0.10 dst=172.20.0.30 ports=12 attempts=18 fail=0.44 first_seen=2026-12-20T16:40:41 delay=85
 ```
-
-While the block was active, all 11 of the client's connections succeeded.
 
 The containers ran under amd64 emulation in Docker on an Apple Silicon Mac.

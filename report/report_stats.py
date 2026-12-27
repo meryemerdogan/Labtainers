@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 """
 Extra numbers for the technical report, computed from the recorded runs in
-labs/slow-scan/tests/evaluation with the lab's own detector.py:
+labs/slow-scan/tests/evaluation with the lab's own detector.py and
+trw_detector.py:
 
     python3 report/report_stats.py
+    python3 report/report_stats.py --figure
 
 1. Traffic per run type: attempts, failure share and distinct ports per source.
 2. Benign activities: outcome counts per activity, from the client's logs.
 3. False alerts of the long-window variant: when, how many ports, failure share.
-4. Blocking what-if: a block of the alerted source at the alert time.
-5. Threshold sweep over the parameterized range 10-14.
+4. Blocking what-if: a block of the alerted source at the alert time. The
+   responder acts on proposed alerts only, so the trw row is hypothetical.
+5. Threshold sweep over the parameterized range 10-14, with the detection delay
+   as mean (min-max). trw has no threshold and is listed once.
+6. Monitor accuracy against the scanner's and the client's own logs.
+7. --figure: coordinates of the window figure.
 """
 import csv
 import os
@@ -23,6 +29,7 @@ LAB = os.path.join(HERE, '..', 'labs', 'slow-scan')
 DATA = os.path.join(LAB, 'tests', 'evaluation')
 sys.path.insert(0, os.path.join(LAB, 'victim', '_system', 'usr', 'bin'))
 import detector  # type: ignore  # noqa: E402
+import trw_detector  # type: ignore  # noqa: E402
 
 ATTACKER, CLIENT = '172.20.0.10', '172.20.0.20'
 OPEN_SCAN_PORTS = {22}  # the only open port in the scanned range 20-35
@@ -31,6 +38,7 @@ DETECTORS = {
     'baseline': dict(mode='baseline'),
     'long-window': dict(mode='proposed', fail_ratio=0),
     'proposed': dict(mode='proposed'),
+    'trw': None,  # trw_detector.py with its default settings, as in the lab: no window and no threshold
 }
 
 
@@ -45,8 +53,11 @@ def events(run):
 
 
 def replay(evs, threshold, options):
-    state = detector.new_state(threshold=threshold, **options)
-    return [a for a in (detector.update(state, e) for e in evs) if a]
+    if options is None:  # trw ignores the threshold
+        state, update = trw_detector.State(), trw_detector.update
+    else:
+        state, update = detector.new_state(threshold=threshold, **options), detector.update
+    return [a for a in (update(state, e) for e in evs) if a]
 
 
 def group_name(run):
@@ -139,13 +150,24 @@ def what_if():
             text += ' | client connections blocked=%d/%d (%.1f%%)' % (
                 sum(r[2] for r in cli), sum(r[1] for r in cli), 100 * sum(r[2] for r in cli) / sum(r[1] for r in cli))
             print(text)
+    print('The responder acts on proposed alerts only: the trw rows assume a block on trw alerts.')
+
+
+def delay_text(delays):
+    """'111 s (107-125)': mean, minimum and maximum of the detection delays, '-' without a detection."""
+    if not delays:
+        return '-'
+    return '%.0f s (%.0f-%.0f)' % (statistics.mean(delays), min(delays), max(delays))
 
 
 def sweep():
-    print('\n== 5. Threshold sweep (detection rate on scan runs / false-positive rate on benign runs)')
+    print('\n== 5. Threshold sweep (detection rate on scan runs and delay as mean (min-max) / '
+          'false-positive rate on benign runs)')
     all_runs = [(run, events(run)) for run in runs()]
-    for threshold in range(10, 15):
+    for threshold in [*range(10, 15), None]:  # None: trw, which has no threshold, so it is listed once
         for name, options in DETECTORS.items():
+            if (threshold is None) != (options is None):
+                continue
             det = defaultdict(list)
             fp = []
             delays = defaultdict(list)
@@ -159,9 +181,9 @@ def sweep():
                         delays[run['delay']].append(hit[0].t - first)
                 else:
                     fp.append(any(a.src == CLIENT for a in alerts))
-            cells = ['%ss %d/5 (%s s)' % (d, sum(det[d]), '%.0f' % statistics.mean(delays[d]) if delays[d] else '-')
-                     for d in sorted(det, key=float)]
-            print('T=%d %-12s %s | FP %d/5' % (threshold, name, '  '.join(cells), sum(fp)))
+            cells = ['%ss %d/5 %s' % (d, sum(det[d]), delay_text(delays[d])) for d in sorted(det, key=float)]
+            print('T=%-2s %-12s %s | FP %d/5' % ('-' if threshold is None else threshold, name, '  '.join(cells),
+                                                 sum(fp)))
 
 
 def monitor_accuracy():
