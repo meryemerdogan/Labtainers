@@ -220,8 +220,15 @@ scanner's output (`.scan`). `runs.csv` gives the ground-truth labels and
 | `tests/record_runs.sh` | Labtainers host, lab running | records the runs into a new directory (about 2 hours; finished runs are skipped when it is started again) |
 | `tests/evaluate.py` | anywhere with Python 3 | replays every run into `detector.py` as baseline, long-window (no failure-rate condition) and proposed: detection rate, false-positive rate, detection delay; writes `results.csv` |
 | `tests/compare_detectors.py` | anywhere with Python 3 | adds `trw_detector.py` and an offline failed-ports detector: TP/FN/FP/TN, precision, recall and F1, and simulated evasion, too-slow and cluster-failure cases |
+| `tests/report_stats.py` | anywhere with Python 3 | the technical report's further numbers from the same runs: traffic per run type, benign activities, false alerts of the long-window variant, blocking what-if, threshold sweep 10–14, monitor accuracy; `--figure` prints the window figure's coordinates |
 
 ```bash
 python3 labs/slow-scan/tests/evaluate.py labs/slow-scan/tests/evaluation            # output: evaluation/results.md
 python3 labs/slow-scan/tests/compare_detectors.py labs/slow-scan/tests/evaluation   # output: evaluation/comparison.md
+python3 labs/slow-scan/tests/report_stats.py                                        # output: stdout
 ```
+
+## Technical report
+
+The full technical report is submitted on the course's homework page, so it
+is not kept in this repository.

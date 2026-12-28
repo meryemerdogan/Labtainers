@@ -4,8 +4,8 @@ Extra numbers for the technical report, computed from the recorded runs in
 labs/slow-scan/tests/evaluation with the lab's own detector.py and
 trw_detector.py:
 
-    python3 report/report_stats.py
-    python3 report/report_stats.py --figure
+    python3 labs/slow-scan/tests/report_stats.py
+    python3 labs/slow-scan/tests/report_stats.py --figure
 
 1. Traffic per run type: attempts, failure share and distinct ports per source.
 2. Benign activities: outcome counts per activity, from the client's logs.
@@ -25,7 +25,7 @@ from collections import Counter, defaultdict
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
-LAB = os.path.join(HERE, '..', 'labs', 'slow-scan')
+LAB = os.path.join(HERE, '..')
 DATA = os.path.join(LAB, 'tests', 'evaluation')
 sys.path.insert(0, os.path.join(LAB, 'victim', '_system', 'usr', 'bin'))
 import detector  # type: ignore  # noqa: E402
