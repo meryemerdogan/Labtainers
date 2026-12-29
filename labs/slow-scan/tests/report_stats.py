@@ -6,6 +6,7 @@ trw_detector.py:
 
     python3 labs/slow-scan/tests/report_stats.py
     python3 labs/slow-scan/tests/report_stats.py --figure
+    python3 labs/slow-scan/tests/report_stats.py --sensitivity
 
 1. Traffic per run type: attempts, failure share and distinct ports per source.
 2. Benign activities: outcome counts per activity, from the client's logs.
@@ -16,6 +17,8 @@ trw_detector.py:
    as mean (min-max). trw has no threshold and is listed once.
 6. Monitor accuracy against the scanner's and the client's own logs.
 7. --figure: coordinates of the window figure.
+8. --sensitivity: other failure-share limits, and simulated scans with probe
+   gaps around the largest gap that each window can detect.
 """
 import csv
 import os
@@ -243,7 +246,34 @@ def figure_data():
         print('%s %s failed%% W=600: %s' % (run, src, window_series(run, src, failed, 600)))
 
 
+def sensitivity():
+    """The proposed detector with other failure-share limits, and simulated probe gaps around W / (k - 1)."""
+    import compare_detectors as compare  # here, because only this option needs the simulation
+
+    def flagged(all_events, src, limit):
+        return '%d/%d' % (sum(any(a.src == src for a in replay(evs, 12, dict(mode='proposed', fail_ratio=limit)))
+                              for evs in all_events), len(all_events))
+
+    recorded = [(run['label'], events(run)) for run in runs()]
+    scans = [evs for label, evs in recorded if label == 'scan']
+    evasion = [compare.simulated_scan(seed, 10, [80]) for seed in compare.SEEDS]
+    outage = [compare.simulated_client(seed, 1800, 0) for seed in compare.SEEDS]
+    print('\n== 8a. Failure-share limit of the proposed detector at threshold 12')
+    for limit in (0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95):
+        print('limit %.2f: recorded scans %s, recorded client %s, simulated: evasion %s, client with cluster down %s'
+              % (limit, flagged(scans, ATTACKER, limit), flagged([evs for _, evs in recorded], CLIENT, limit),
+                 flagged(evasion, ATTACKER, limit), flagged(outage, CLIENT, limit)))
+    print('\n== 8b. Simulated scans of ports 20-35, jitter 0.3, 40 seeds, threshold 12: scans detected')
+    for gap in (3, 4, 5, 6, 7, 8, 40, 45, 50, 52, 54, 56, 58, 60, 65, 70):
+        delays = compare.alert_delays([compare.simulated_scan(seed, gap) for seed in range(1, 41)], ATTACKER, 12)
+        print('gap %2d s: %s' % (gap, '  '.join('%s %d/40' % (name, len(delays[name]))
+                                                for name in ('baseline', 'proposed', 'trw'))))
+
+
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--sensitivity']:
+        sensitivity()
+        sys.exit()
     if sys.argv[1:] == ['--figure']:
         figure_data()
         sys.exit()

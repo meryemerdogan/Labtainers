@@ -6,15 +6,15 @@ traffic, alerts and firewall blocks were live.
 
 | Objective | Full session | Fast scan only |
 |---|---|---|
-| Both personal services reached | Pass | Pass |
-| Baseline detected a fast episode | Pass | Pass |
-| Qualifying slow episode observed | Pass | |
-| Baseline was running and stayed quiet during the slow episode | Pass | |
-| Proposed detector alerted during the slow episode within the expected delay | Pass | |
-| Client used HTTP successfully and stayed unflagged | Pass | Pass |
-| Connection attempts went unanswered after the responder blocked their source | Pass | |
-| Legitimate client traffic succeeded during the block | Pass | |
-| Evasion scan got past the proposed detector, and the TRW detector reported it | Pass | |
+| `personal_ports`: both personal services reached | Pass | Pass |
+| `baseline_fast`: baseline detected a fast episode | Pass | Pass |
+| `slow_episode`: qualifying slow episode observed | Pass | |
+| `baseline_quiet`: baseline was running and stayed quiet during the slow episode | Pass | |
+| `proposed_slow`: proposed detector alerted during the slow episode within the expected delay | Pass | |
+| `benign_ok`: client used HTTP successfully and stayed unflagged | Pass | Pass |
+| `defense_block`: connection attempts went unanswered after the responder blocked their source | Pass | |
+| `client_alive`: legitimate client traffic succeeded during the block | Pass | |
+| `trw_evasion`: evasion scan got past the proposed detector, and the TRW detector reported it | Pass | |
 | **Total** | **9/9** | **3/9** |
 
 A **Pass** is a `Y` in the grader report. A blank cell means the evidence did
@@ -54,4 +54,51 @@ to port 22. Its alert, from the victim's `trw.log`:
 2026-12-20T16:42:06 ALERT mode=trw src=172.20.0.10 dst=172.20.0.30 ports=12 attempts=18 fail=0.44 first_seen=2026-12-20T16:40:41 delay=85
 ```
 
-The containers ran under amd64 emulation in Docker on an Apple Silicon Mac.
+## Result after each task
+
+On 22 December 2026, a script ran Tasks 1-6 of the student manual with the
+manual's commands in a live lab. `checkwork` printed:
+
+```text
+Student: full-session_at_example.com
+ Y -  personal_ports
+ Y -  baseline_fast
+ Y -  slow_episode
+ Y -  baseline_quiet
+ Y -  proposed_slow
+ Y -  benign_ok
+ Y -  defense_block
+ Y -  client_alive
+ Y -  trw_evasion
+```
+
+To show the result of an unfinished session, the logs of this session were cut
+at the end of each task, or one task was removed, and the lab's `prestop`
+graded the rest:
+
+| Tasks in the logs | Met | Not met |
+|---|---:|---|
+| Task 1 | 1/9 | all except `benign_ok` |
+| Tasks 1-2 | 3/9 | `slow_episode`, `baseline_quiet`, `proposed_slow`, `defense_block`, `client_alive`, `trw_evasion` |
+| Tasks 1-3 | 6/9 | `defense_block`, `client_alive`, `trw_evasion` |
+| Tasks 1-4 | 8/9 | `trw_evasion` |
+| Tasks 1-5 | 9/9 | |
+| Without Task 2 | 7/9 | `personal_ports`, `baseline_fast` |
+| Without Task 3 | 9/9 | |
+| Without Task 4 | 7/9 | `defense_block`, `client_alive` |
+| Without Task 5 | 8/9 | `trw_evasion` |
+
+- `benign_ok` passes from the start, because the client works on its own.
+- Leaving out Task 3 costs no objective: the scan of Task 4 is a slow scan too
+  and provides the same evidence.
+- Task 6 works offline on copies of the logs and has no objective.
+
+In all sessions above, the containers ran under amd64 emulation in Docker on an Apple Silicon Mac.
+
+## Session by hand
+
+On 22 December 2026, an author carried out the main steps of Tasks 1-5 by hand
+in a recorded demonstration on a separate Linux workstation (threshold 10).
+`checkwork` reported 9/9. The proposed detector alerted after the expected 90 s
+in both slow scans, the block left 11 of 21 probes unanswered, and the TRW
+detector reported the evasion scan after 86 s.

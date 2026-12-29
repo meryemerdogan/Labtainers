@@ -4,6 +4,13 @@ Labtainers lab for CENG 519: detecting low-and-slow TCP port scans with a
 long-window, failure-rate detector, compared against a classic 60 s threshold
 detector and a Threshold Random Walk (TRW) detector without a window.
 
+| Document | For |
+|---|---|
+| [Student lab manual](docs/slow-scan.pdf) | Students: background, topology, six tasks, 22 questions, no solutions |
+| [Instructor and solution guide](docs/instructor-guide.pdf) | Instructors and reviewers: reference solution, model answers, assessment, troubleshooting |
+| [Sample assessment](docs/sample-assessment.md) | The grader's output for a full and a partial session |
+| [Build and run](#build-and-run) | Everyone: from a new machine to the running lab |
+
 ## Topology
 
 ```text
@@ -160,6 +167,35 @@ victim, `~/.local/bin/prestop` prints the current evidence summary without
 ending the session. See the [sample assessment output](docs/sample-assessment.md)
 for examples from the actual Labtainers grader.
 
+### The nine objectives
+
+Labtainers grades each objective automatically from the victim's logs, without
+screenshots or answers from the student. [`prestop`](victim/_bin/prestop)
+prints `yes` or `no` per objective, [`results.config`](instr_config/results.config)
+collects these values, and [`goals.config`](instr_config/goals.config) turns
+them into the grade that `checkwork` and `gradelab` show.
+
+| Objective | Met when | Manual task |
+|---|---|---|
+| `personal_ports` | the attacker connected to both personal services | 2 |
+| `baseline_fast` | the baseline detector reported a fast scan | 2 |
+| `slow_episode` | the attacker made a slow scan: at least the threshold of distinct ports, median gap of 8 s or more | 3 |
+| `baseline_quiet` | the baseline was running and did not report the slow scan | 3 |
+| `proposed_slow` | the proposed detector reported the slow scan within the expected delay | 3 |
+| `benign_ok` | the client used the web portal, and neither the baseline nor the proposed detector reported it | all |
+| `defense_block` | after the responder's block, all further probes of the slow scan went unanswered | 4 |
+| `client_alive` | the client still connected during the block and was never blocked itself | 4 |
+| `trw_evasion` | an evasion scan got past the proposed detector, but the TRW detector reported it | 5 |
+
+Live results: three full sessions passed 9 of 9, and two control sessions with
+only a fast scan passed 3 of 9 (`personal_ports`, `baseline_fast`, `benign_ok`).
+An author also carried out the main steps of Tasks 1 to 5 by hand in a recorded
+demonstration on a separate Linux workstation: 9 of 9 in `checkwork`.
+In manual order, 1, 3, 6, 8 and 9 objectives are met after Tasks 1 to 5. The scan
+of Task 4 is a slow scan too, so it also meets the objectives of Task 3.
+[`tests/test_prestop.py`](tests/test_prestop.py) checks complete and incomplete
+sessions offline.
+
 The grader looks for observations in the relevant episode. A reset or more
 than two minutes of inactivity begins a new episode. A fresh baseline
 heartbeat is required to credit a missed slow episode. Defense credit needs
@@ -168,13 +204,59 @@ during the block. Evasion credit (`trw_evasion`) needs an episode with at least
 the threshold of distinct ports and less than 70% failures, which the running
 proposed detector missed and the TRW detector reported.
 
-## Build and run (Linux host with Labtainers)
+## Build and run
+
+**1. A Labtainers computer.** An x86-64 Linux machine, either the
+[Labtainers VM](https://nps.edu/web/c3o/virtual-machine-images) or Ubuntu 24.04
+with Docker. On an Ubuntu machine without Labtainers, do step 2 first, then run
+`~/Labtainers/setup_scripts/install-docker-ubuntu.sh` and restart. This script
+of Labtainers installs Docker and the Python packages that `rebuild` needs.
+
+**2. Get the lab.**
+
+```bash
+git clone --single-branch --branch project/2736403-slow-scan https://github.com/meryemerdogan/Labtainers.git ~/Labtainers
+```
+
+Once the lab is part of the course repository, clone that one instead. In an
+existing Labtainers installation, copying `labs/slow-scan` into its `labs`
+directory is enough; use that installation's directory as `LABTAINER_DIR` below.
+
+**3. Build and start.** Labtainers' commands are in `./bin` of the directories
+that they run from. Its VM and installer put that on the `PATH`; after a plain
+clone, do it yourself:
 
 ```bash
 export LABTAINER_DIR=~/Labtainers
+export PATH="$PATH:./bin"
 cd $LABTAINER_DIR/scripts/labtainer-student
 rebuild slow-scan          # add -f after deleting/renaming files
 ```
+
+`rebuild` asks for an e-mail address, which selects the student's ports and
+threshold. The first build downloads the Labtainers base images: 6.5 minutes and
+4.6 GB of disk in a test on 29 December 2026, from this branch on a new Ubuntu
+24.04 host. The first `checkwork` or `gradelab` also downloads the Labtainers
+grader, so have about 10 GB free. The lab is up when the output says
+`Started 3 containers, 3 completed initialization. Done.` and three terminals
+open. Nothing has to be configured afterwards: all services, the client's
+traffic, the monitor and the detectors start on their own.
+
+| Message or problem | Meaning |
+|---|---|
+| `ERROR ... capinout is missing`, three times | Harmless. The Git repository does not contain this compiled Labtainers helper, which records terminal input and output. The lab and the grading do not need it. |
+| `rebuild: command not found` | `./bin` is not on the `PATH`, or the current directory is not `scripts/labtainer-student`. |
+| `parent snapshot does not exist` | A race in Docker's image store. Run `rebuild slow-scan` again. |
+| Network or address in use | Another lab on 172.20.0.0/24 is running. Stop it with `stoplab` first. |
+
+**4. Check it.** `bash $LABTAINER_DIR/labs/slow-scan/tests/runtime_check.sh`
+tests the running lab in about a minute and must end with `0 failed`. Its scan
+leaves alerts behind, so start the session itself with `labtainer -r slow-scan`.
+
+**5. Do the lab** with the [student manual](docs/slow-scan.pdf), or play the
+reference solution with `tests/solve.sh`. `checkwork` shows the objectives met
+so far, `stoplab slow-scan` ends the session, and `gradelab slow-scan`, run in
+`scripts/labtainer-instructor`, grades it.
 
 ## Checks
 
@@ -205,6 +287,13 @@ bash labs/slow-scan/tests/solve.sh                  # about 10 min; use a fresh 
 ```
 
 `tests/` lives outside the container directories, so it never ends up in an image.
+
+Two failures do not come from the lab. On macOS,
+`test_scan.test_open_and_closed_ports` fails, because the macOS kernel does not
+answer a bound but non-listening port with RST. In a copy from GitHub's
+*Download ZIP*, `check_lab.py` misses `.gitattributes`, which GitHub leaves out
+of archives, and two tests in `test_check_lab.py` fail for the same reason. A
+clone on Linux passes everything.
 
 ## Evaluation
 
