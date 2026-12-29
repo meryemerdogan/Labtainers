@@ -93,4 +93,12 @@ graded the rest:
   and provides the same evidence.
 - Task 6 works offline on copies of the logs and has no objective.
 
-In all sessions, the containers ran under amd64 emulation in Docker on an Apple Silicon Mac.
+In all sessions above, the containers ran under amd64 emulation in Docker on an Apple Silicon Mac.
+
+## Session by hand
+
+On 22 December 2026, an author carried out the main steps of Tasks 1-5 by hand
+in a recorded demonstration on a separate Linux workstation (threshold 10).
+`checkwork` reported 9/9. The proposed detector alerted after the expected 90 s
+in both slow scans, the block left 11 of 21 probes unanswered, and the TRW
+detector reported the evasion scan after 86 s.

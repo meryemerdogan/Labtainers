@@ -189,6 +189,8 @@ them into the grade that `checkwork` and `gradelab` show.
 
 Live results: three full sessions passed 9 of 9, and two control sessions with
 only a fast scan passed 3 of 9 (`personal_ports`, `baseline_fast`, `benign_ok`).
+An author also carried out the main steps of Tasks 1 to 5 by hand in a recorded
+demonstration on a separate Linux workstation: 9 of 9 in `checkwork`.
 In manual order, 1, 3, 6, 8 and 9 objectives are met after Tasks 1 to 5. The scan
 of Task 4 is a slow scan too, so it also meets the objectives of Task 3.
 [`tests/test_prestop.py`](tests/test_prestop.py) checks complete and incomplete

@@ -590,7 +590,8 @@ Real sessions graded by `gradelab`. The two of 20 December 2026 are shown in
 | Session | Result |
 |---|---|
 | Full session (`solve.sh`), 20 and 22 December | 9/9 both times |
-| The manual's Tasks 1–6, 22 and 29 December | 9/9 both times |
+| The manual's Tasks 1–6, run by a script, 22 and 29 December | 9/9 both times |
+| Main steps of Tasks 1–5, by hand by an author, 22 December (*k* = 10, `checkwork`) | 9/9 |
 | Control: fast scan only, 20 and 22 December | 3/9 both times (`personal_ports`, `baseline_fast`, `benign_ok`) |
 
 The control shows the grader gives no credit for steps a student skipped.
@@ -1018,11 +1019,13 @@ stop early.
   amd64 emulation in Docker on an Apple Silicon Mac. Timing on a native x86
   Linux host should be at least as good; run `solve.sh` there once before a
   demonstration.
-- **Manual run by script.** On 22 and 29 December 2026, a script ran the
+- **Manual run by script and by an author.** On 22 and 29 December 2026, a script ran the
   manual's Tasks 1–6 with the manual's commands in a live lab (*k* = 14 and
   13): both times 9/9 in `checkwork` and `gradelab`, with alert delays and Task 6 replays as given in
-  §8 ("Task 6 replays") and §9. No student has worked through the manual yet,
-  so the 2.5 hours are an estimate.
+  §8 ("Task 6 replays") and §9. An author also carried out the main
+  steps of Tasks 1–5 by hand in a recorded demonstration on a separate Linux
+  workstation (*k* = 10, 9/9 in `checkwork`). No student has worked through the
+  manual yet, so the 2.5 hours are an estimate.
 
 ---
 
